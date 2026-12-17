@@ -1,3 +1,14 @@
+3.0.0-alpha.2
+-------------
+ * Support uploads from twine >= 6, which no longer sends ``md5_digest``.
+   The md5 digest is now computed server side, and any digest sent by the
+   client (md5, sha256, blake2_256) is verified against the uploaded file.
+ * Fix serving release files when ``MEDIA_URL`` is not configured
+   (Django >= 3.1 reports it as the script prefix).
+ * Return a 400 instead of a 500 when the release metadata is invalid.
+ * Support Django 5.2.
+
+
 2.0.0-alpha.1
 -------------
 This is a major refactoring of localshop focusing on first-class docker support.

@@ -17,7 +17,7 @@ tests_require = [
 
 setup(
     name='localshop',
-    version='3.0.0-alpha.1',
+    version='3.0.0a2',
     author='Michael van Tellingen',
     author_email='michaelvantellingen@gmail.com',
     url='http://github.com/mvantellingen/localshop',
