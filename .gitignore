@@ -18,3 +18,9 @@ localshop.db
 htmlcov
 .coverage
 coverage.xml
+
+# IDE
+.idea/
+
+# Local databases
+mylo.db
