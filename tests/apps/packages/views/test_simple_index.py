@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from base64 import standard_b64encode
 
@@ -277,7 +278,7 @@ def test_package_name_with_whitespace(django_app, repository, admin_user):
         'version': '1.0',
         'metadata_version': '1.0',
         'filetype': 'sdist',
-        'md5_digest': '06ffe94789d7bd9efba1109f40e935cf',
+        'md5_digest': 'c1a5298f939e87e8f962a5edfc206918',
     }
     data["name"] = "invalid name"
 
@@ -302,7 +303,7 @@ def test_package_name_with_hyphen_instead_underscore(django_app, repository, adm
         'version': '1.0',
         'metadata_version': '1.0',
         'filetype': 'sdist',
-        'md5_digest': '06ffe94789d7bd9efba1109f40e935cf',
+        'md5_digest': 'c1a5298f939e87e8f962a5edfc206918',
     }
 
     response = django_app.post(
@@ -343,7 +344,7 @@ def test_invalid_version_upload(client, settings, repository, admin_user):
         'name': 'package-name',
         'version': '01.0',
         'metadata_version': '1.0',
-        'md5_digest': '06ffe94789d7bd9efba1109f40e935cf',
+        'md5_digest': 'c1a5298f939e87e8f962a5edfc206918',
         'filetype': 'sdist',
         'content': NamedStringIO(b'Hi'),
     }
@@ -371,7 +372,7 @@ def test_valid_version_upload(client, settings, repository, admin_user):
         'name': 'package-name',
         'version': '0.1.0',
         'metadata_version': '1.0',
-        'md5_digest': '06ffe94789d7bd9efba1109f40e935cf',
+        'md5_digest': 'c1a5298f939e87e8f962a5edfc206918',
         'filetype': 'sdist',
         'content': NamedStringIO(b'Hi'),
     }
@@ -380,3 +381,67 @@ def test_valid_version_upload(client, settings, repository, admin_user):
         '/repo/%s/' % repository.slug, data=data, **auth)
 
     assert response.status_code == 200
+
+
+def _twine6_upload_post_data(**overrides):
+    """Payload as sent by twine >= 6: no md5_digest, only sha256/blake2."""
+    fields = {
+        ':action': 'file_upload',
+        'protocol_version': '1',
+        'metadata_version': '2.4',
+        'name': 'localshop',
+        'version': '0.2',
+        'summary': 'A private pypi server including auto-mirroring of pypi.',
+        'author': 'Michael van Tellingen',
+        'license_expression': 'BSD-3-Clause',
+        'classifiers': 'Framework :: Django',
+        'pyversion': 'source',
+        'filetype': 'sdist',
+        'sha256_digest': hashlib.sha256(b'binary-test-data-here').hexdigest(),
+        'blake2_256_digest': hashlib.blake2b(
+            b'binary-test-data-here', digest_size=32).hexdigest(),
+        'content': ('localshop-0.2.tar.gz', 'binary-test-data-here'),
+    }
+    fields.update(overrides)
+    return MultipartEncoder(fields=fields)
+
+
+def test_package_upload_twine6(django_app, admin_user, repository):
+    post_data = _twine6_upload_post_data()
+    response = django_app.post(
+        '/repo/%s/' % repository.slug,
+        params=post_data.to_string(),
+        headers={
+            'Content-type': post_data.content_type,
+            'Authorization': basic_auth_header('admin', 'password'),
+        },
+        user=admin_user)
+
+    assert response.status_code == 200
+
+    release = Package.objects.get(name='localshop').releases.get()
+    assert release.version == '0.2'
+    assert release.metadata_version == '2.4'
+
+    release_file = release.files.get()
+    assert release_file.filename == 'localshop-0.2.tar.gz'
+    assert release_file.filetype == 'sdist'
+    # Computed server side since twine no longer sends it
+    assert release_file.md5_digest == '06ffe94789d7bd9efba1109f40e935cf'
+    assert release_file.distribution.read() == b'binary-test-data-here'
+
+
+def test_package_upload_digest_mismatch(django_app, admin_user, repository):
+    post_data = _twine6_upload_post_data(sha256_digest='0' * 64)
+    response = django_app.post(
+        '/repo/%s/' % repository.slug,
+        params=post_data.to_string(),
+        headers={
+            'Content-type': post_data.content_type,
+            'Authorization': basic_auth_header('admin', 'password'),
+        },
+        user=admin_user,
+        expect_errors=True)
+
+    assert response.status_code == 400
+    assert not Package.objects.get(name='localshop').releases.get().files.exists()

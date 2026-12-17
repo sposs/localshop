@@ -200,7 +200,7 @@ def handle_register_or_upload(post_data, files, user, repository):
     # Validate the data
     form = forms.ReleaseForm(post_data, instance=release)
     if not form.is_valid():
-        return HttpResponseBadRequest(reason=form.errors.values()[0][0])
+        return HttpResponseBadRequest(reason=list(form.errors.values())[0][0])
 
     if not package:
         pkg_form = forms.PackageForm(post_data, repository=repository)
